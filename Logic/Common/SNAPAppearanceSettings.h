@@ -110,6 +110,15 @@ public:
   /** Enumeration of interpolation modes */
   enum UIGreyInterpolation { NEAREST = 0, LINEAR};
 
+  /**
+   * Thick-slab projection in the 2D views. The values match
+   * SliceProjectionMode in Logic/Slicing/SliceProjection.h
+   */
+  enum UISliceProjection
+  {
+    PROJECTION_SLICE = 0, PROJECTION_MINIP, PROJECTION_MAXIP, PROJECTION_MEAN
+  };
+
   /** Enumeration of 2D display layouts */
   enum UISliceLayout
   {
@@ -120,6 +129,8 @@ public:
   irisRangedPropertyAccessMacro(ZoomThumbnailSizeInPercent, double)
   irisRangedPropertyAccessMacro(ZoomThumbnailMaximumSize, int)
   irisSimplePropertyAccessMacro(GreyInterpolationMode, UIGreyInterpolation)
+  irisSimplePropertyAccessMacro(SliceProjectionMode, UISliceProjection)
+  irisRangedPropertyAccessMacro(SlabThickness, double)
   irisSimplePropertyAccessMacro(FlagLayoutPatientAnteriorShownLeft, bool)
   irisSimplePropertyAccessMacro(FlagLayoutPatientRightShownLeft, bool)
   irisSimplePropertyAccessMacro(FlagRemindLayoutSettings, bool)
@@ -149,6 +160,10 @@ protected:
 
   typedef ConcretePropertyModel<UIGreyInterpolation, TrivialDomain> ConcreteInterpolationModel;
   SmartPtr<ConcreteInterpolationModel> m_GreyInterpolationModeModel;
+
+  typedef ConcretePropertyModel<UISliceProjection, TrivialDomain> ConcreteSliceProjectionModel;
+  SmartPtr<ConcreteSliceProjectionModel> m_SliceProjectionModeModel;
+  SmartPtr<ConcreteRangedDoubleProperty> m_SlabThicknessModel;
 
   typedef ConcretePropertyModel<UISliceLayout, TrivialDomain> ConcreteSliceLayoutModel;
   SmartPtr<ConcreteSliceLayoutModel> m_SliceLayoutModel;

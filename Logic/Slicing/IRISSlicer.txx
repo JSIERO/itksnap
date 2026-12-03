@@ -38,6 +38,48 @@
 #include "itkImage.h"
 #include "itkVectorImage.h"
 #include "itkVectorImageToImageAdaptor.h"
+#include "itkVariableLengthVector.h"
+#include <cmath>
+#include <limits>
+#include <type_traits>
+#include <vector>
+
+/**
+ * Per-component access to output pixels for the slab projection. Scalar
+ * pixels have one component; VariableLengthVector pixels (multi-component
+ * images) are projected per component. Other pixel types are not supported
+ * and fall back to an ordinary single slice.
+ */
+template <class TPixel>
+struct IRISSlabPixelTraits
+{
+  static constexpr bool Supported = std::is_arithmetic<TPixel>::value;
+  template <class V> static double Get(const V &v, unsigned int) { return static_cast<double>(v); }
+  static void Make(TPixel &, unsigned int) {}
+  static void Set(TPixel &out, unsigned int, double x)
+  {
+    if constexpr (std::is_integral<TPixel>::value)
+      out = static_cast<TPixel>(std::floor(x + 0.5));
+    else
+      out = static_cast<TPixel>(x);
+  }
+};
+
+template <class TComponent>
+struct IRISSlabPixelTraits< itk::VariableLengthVector<TComponent> >
+{
+  typedef itk::VariableLengthVector<TComponent> PixelType;
+  static constexpr bool Supported = std::is_arithmetic<TComponent>::value;
+  template <class V> static double Get(const V &v, unsigned int c) { return static_cast<double>(v[c]); }
+  static void Make(PixelType &out, unsigned int n) { out.SetSize(n); }
+  static void Set(PixelType &out, unsigned int c, double x)
+  {
+    if constexpr (std::is_integral<TComponent>::value)
+      out[c] = static_cast<TComponent>(std::floor(x + 0.5));
+    else
+      out[c] = static_cast<TComponent>(x);
+  }
+};
 
 template <class TImage>
 class IRISSlicerComponentHelper
@@ -83,6 +125,22 @@ IRISSlicer<TInputImage, TOutputImage, TPreviewImage>
   m_SliceIndex = 0;
 
   m_BypassMainInput = false;
+
+  // No projection by default: an ordinary single slice
+  m_ProjectionMode = SLICE_PROJECTION_NONE;
+  m_SlabThickness = 3.0;
+}
+
+template <class TInputImage, class TOutputImage, class TPreviewImage>
+int
+IRISSlicer<TInputImage, TOutputImage, TPreviewImage>
+::GetSlabHalfWidth() const
+{
+  const InputImageType *input = this->GetInput();
+  if(!input || m_SliceDirectionImageAxis > 2)
+    return 0;
+  return SliceProjectionSlabHalfWidth(
+        m_ProjectionMode, m_SlabThickness, input->GetSpacing()[m_SliceDirectionImageAxis]);
 }
 
 template <class TInputImage, class TOutputImage, class TPreviewImage>
@@ -204,6 +262,20 @@ IRISSlicer<TInputImage, TOutputImage, TPreviewImage>
   // Decide if we want to use the preview input instead
   InputImageType *preview = const_cast<InputImageType *>(this->GetInput(1));
 
+  // For a slab projection, the main input must provide the whole slab. The
+  // preview input (if it is the newer one) is still sliced as a single slice,
+  // see GenerateData()
+  InputImageRegionType mainRegion = inputRegion;
+  int half = this->GetSlabHalfWidth();
+  if(half > 0 && main)
+    {
+    InputImageRegionType slab = inputRegion;
+    slab.SetIndex(m_SliceDirectionImageAxis, m_SliceIndex - half);
+    slab.SetSize(m_SliceDirectionImageAxis, 2 * half + 1);
+    if(slab.Crop(main->GetLargestPossibleRegion()))
+      mainRegion = slab;
+    }
+
   if(preview)
     {
     if(m_BypassMainInput || preview->GetPipelineMTime() > main->GetMTime())
@@ -217,8 +289,11 @@ IRISSlicer<TInputImage, TOutputImage, TPreviewImage>
       preview->SetRequestedRegion(preview->GetBufferedRegion());
       }
 
-    main->SetRequestedRegion(inputRegion);
+    main->SetRequestedRegion(mainRegion);
     }
+
+  // Without a preview input the main input's requested region is left as it
+  // is (the whole volume is held in memory), as in the single-slice case.
 }
 
 #include "itkImageLinearIteratorWithIndex.h"
@@ -353,11 +428,157 @@ IRISSlicer<TInputImage, TOutputImage, TPreviewImage>
   if(preview &&
      (m_BypassMainInput || preview->GetMTime() > inputPtr->GetMTime()))
     {
+    // The preview buffers only the current slice, so it is never projected
     this->DoGenerateData(preview);
     }
   else
     {
+    int half = this->GetSlabHalfWidth();
+    if(half > 0)
+      this->DoGenerateSlabProjection(inputPtr, half);
+    else
+      this->DoGenerateData(inputPtr);
+    }
+}
+
+// Thick-slab projection: minimum, maximum or mean over the slices
+// [SliceIndex - half, SliceIndex + half] (clipped to the image). The slab is
+// traversed one slice at a time, in the same pixel/line order as
+// DoGenerateData, accumulating into a buffer of doubles. Reading whole slices
+// in turn keeps memory access close to sequential for the axial view.
+template <class TInputImage, class TOutputImage, class TPreviewImage>
+template <class TSourceImage>
+void
+IRISSlicer<TInputImage, TOutputImage, TPreviewImage>
+::DoGenerateSlabProjection(const TSourceImage *inputPtr, int half)
+{
+  typedef IRISSlabPixelTraits<OutputPixelType> Traits;
+
+  if constexpr (!Traits::Supported)
+    {
+    // Pixel type that cannot be projected: show the ordinary slice
     this->DoGenerateData(inputPtr);
+    }
+  else
+    {
+    typedef typename TSourceImage::AccessorFunctorType AccessorFunctorType;
+    typedef typename TSourceImage::AccessorType AccessorType;
+    typedef typename TSourceImage::InternalPixelType ComponentType;
+
+    OutputImageType *outputPtr = this->GetOutput();
+
+    // Position of the cursor slice in the buffered region. If the cursor is
+    // outside of the image, DoGenerateData fills the output with zeros
+    typename InputImageType::SizeType szVol = inputPtr->GetBufferedRegion().GetSize();
+    long sliceInBuffer =
+      m_SliceIndex - inputPtr->GetBufferedRegion().GetIndex(m_SliceDirectionImageAxis);
+    long nSlices = (long) szVol[m_SliceDirectionImageAxis];
+    if (sliceInBuffer < 0 || sliceInBuffer >= nSlices)
+      {
+      this->DoGenerateData(inputPtr);
+      return;
+      }
+
+    // The slab, clipped to the buffered region
+    long kFirst = std::max(sliceInBuffer - half, 0L);
+    long kLast = std::min(sliceInBuffer + half, nSlices - 1);
+
+    this->AllocateOutputs();
+
+    // Pixels and lines in the slice; these must match the output buffer
+    long nPix = (long) szVol[m_PixelDirectionImageAxis];
+    long nLines = (long) szVol[m_LineDirectionImageAxis];
+    size_t nOut = outputPtr->GetBufferedRegion().GetNumberOfPixels();
+    if ((size_t)(nPix * nLines) != nOut)
+      {
+      this->DoGenerateData(inputPtr);
+      return;
+      }
+
+    // Strides in the source buffer, as in DoGenerateData
+    Vector3i stride_image(1, szVol[0], szVol[1] * szVol[0]);
+    long nintpix = inputPtr->GetPixelContainer()->Size();
+    long nvoxels = szVol[2] * stride_image[2];
+    unsigned int ncomp_in = static_cast<unsigned int>(nintpix/nvoxels);
+    stride_image *= ncomp_in;
+
+    long sPixel = (m_PixelTraverseForward ? 1 : -1) *
+      (long) stride_image[m_PixelDirectionImageAxis];
+    long sLine = (m_LineTraverseForward ? 1 : -1) *
+      (long) stride_image[m_LineDirectionImageAxis];
+    long sLineDelta = sLine - sPixel * nPix;
+
+    Vector3i xStartVoxel;
+    xStartVoxel[m_PixelDirectionImageAxis] = m_PixelTraverseForward ? 0 : nPix - 1;
+    xStartVoxel[m_LineDirectionImageAxis] = m_LineTraverseForward ? 0 : nLines - 1;
+
+    // Number of components in the output pixel (1 for scalar images)
+    unsigned int nc = std::max(outputPtr->GetNumberOfComponentsPerPixel(), 1u);
+
+    // Accumulator per output pixel and component
+    double init = 0.0;
+    if (m_ProjectionMode == SLICE_PROJECTION_MIN)
+      init = std::numeric_limits<double>::infinity();
+    else if (m_ProjectionMode == SLICE_PROJECTION_MAX)
+      init = -std::numeric_limits<double>::infinity();
+    std::vector<double> acc(nOut * nc, init);
+
+    AccessorType accessor = inputPtr->GetPixelAccessor();
+    AccessorFunctorType accessor_functor;
+    accessor_functor.SetPixelAccessor(accessor);
+
+    const ComponentType *pBuffer = inputPtr->GetBufferPointer();
+    for (long k = kFirst; k <= kLast; k++)
+      {
+      xStartVoxel[m_SliceDirectionImageAxis] = k;
+      size_t iStart = 0;
+      for(int d = 0; d < 3; d++)
+        iStart += static_cast<long>(stride_image[d]) * static_cast<long>(xStartVoxel[d]);
+
+      const ComponentType *pSource = pBuffer + iStart;
+      double *pAcc = acc.data();
+      for (long line = 0; line < nLines; line++)
+        {
+        for (long pix = 0; pix < nPix; pix++)
+          {
+          accessor_functor.SetBegin(pSource);
+          auto val = accessor_functor.Get(*pSource);
+          for (unsigned int c = 0; c < nc; c++, pAcc++)
+            {
+            double x = Traits::Get(val, c);
+            switch (m_ProjectionMode)
+              {
+              case SLICE_PROJECTION_MIN: if (x < *pAcc) *pAcc = x; break;
+              case SLICE_PROJECTION_MAX: if (x > *pAcc) *pAcc = x; break;
+              default: *pAcc += x; break;
+              }
+            }
+          pSource += sPixel;
+          }
+        pSource += sLineDelta;
+        }
+      }
+
+    // Mean: divide by the number of slices actually in the slab
+    double scale = (m_ProjectionMode == SLICE_PROJECTION_MEAN) ? 1.0 / (kLast - kFirst + 1) : 1.0;
+
+    // Write the output in the same order as it was accumulated
+    typedef itk::ImageLinearIteratorWithIndex<OutputImageType> OutIterType;
+    OutIterType it_out(outputPtr, outputPtr->GetBufferedRegion());
+    OutputPixelType pixel;
+    Traits::Make(pixel, nc);
+    const double *pRes = acc.data();
+    while(!it_out.IsAtEnd())
+      {
+      while( !it_out.IsAtEndOfLine() )
+        {
+        for (unsigned int c = 0; c < nc; c++)
+          Traits::Set(pixel, c, (*pRes++) * scale);
+        it_out.Set(pixel);
+        ++it_out;
+        }
+      it_out.NextLine();
+      }
     }
 }
 
@@ -374,6 +595,8 @@ IRISSlicer<TInputImage, TOutputImage, TPreviewImage>
   os << indent << "Lines Traversed Forward: " << m_LineTraverseForward << std::endl;
   os << indent << "Pixel Image Axis: " << m_PixelDirectionImageAxis << std::endl;
   os << indent << "Pixels Traversed Forward: " << m_PixelTraverseForward << std::endl;
+  os << indent << "Projection Mode: " << SliceProjectionModeName(m_ProjectionMode) << std::endl;
+  os << indent << "Slab Thickness (mm): " << m_SlabThickness << std::endl;
 }
 
 template <class TInputImage, class TOutputImage, class TPreviewImage>

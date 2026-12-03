@@ -8,6 +8,8 @@
 #include "DisplayLayoutModel.h"
 #include "GenericImageData.h"
 #include "TimePointProperties.h"
+#include "SliceProjection.h"
+#include <cstdio>
 
 
 void
@@ -23,7 +25,56 @@ SliceWindowDecorationRenderer::RenderOverMainViewport(AbstractRenderContext *con
   DrawRuler(context);
   DrawNicknames(context);
   DrawOrientationLabels(context);
+  DrawSlabProjectionLabel(context);
   context->PopMatrix();
+}
+
+void
+SliceWindowDecorationRenderer::DrawSlabProjectionLabel(AbstractRenderContext *context)
+{
+  // Only shown while a thick-slab projection is active. It is drawn even when
+  // the orientation markers are hidden, so that a projection is never mistaken
+  // for a single slice (e.g. in a screenshot)
+  GlobalUIModel *gui = m_Model->GetParentUI();
+  GlobalDisplaySettings *gds = gui->GetGlobalDisplaySettings();
+  int mode = (int) gds->GetSliceProjectionMode();
+  if (mode == SLICE_PROJECTION_NONE)
+    return;
+
+  IRISApplication *driver = gui->GetDriver();
+  if (!driver->IsMainImageLoaded())
+    return;
+
+  // Number of slices in this view's slab, from the main image spacing
+  size_t axis = m_Model->GetSliceDirectionInImageSpace();
+  if (axis > 2)
+    return;
+  double mm = gds->GetSlabThickness();
+  double spacing = driver->GetCurrentImageData()->GetMain()->GetImageBase()->GetSpacing()[axis];
+  int nslices = 2 * SliceProjectionSlabHalfWidth(mode, mm, spacing) + 1;
+
+  char text[128];
+  snprintf(text, sizeof(text), "%s %.1f mm (%d sl)", SliceProjectionModeName(mode), mm, nslices);
+
+  // Use the color and font size of the orientation markers
+  auto *as = gui->GetAppearanceSettings();
+  auto *elt = as->GetUIElement(SNAPAppearanceSettings::MARKERS);
+
+  double vppr = m_Model->GetSizeReporter()->GetViewportPixelRatio();
+  Vector2ui vp_pos, vp_size;
+  m_Model->GetNonThumbnailViewport(vp_pos, vp_size);
+  int w = vp_size[0] / vppr, h = vp_size[1] / vppr;
+
+  int font_size = elt->GetFontSize();
+  int margin = 4 + font_size / 3;
+  int box_w = 16 * font_size, box_h = font_size + 6;
+
+  auto *rps = AbstractRenderer::GetPlatformSupport();
+  context->SetPenColor(elt->GetColor(), elt->GetAlpha());
+  context->SetFont(rps->MakeFont(font_size, AbstractRendererPlatformSupport::SANS, true));
+
+  // Bottom-right corner, right-aligned
+  context->DrawText(text, w - (box_w + margin), h - (box_h + margin), box_w, box_h, 1, 1);
 }
 
 void

@@ -465,6 +465,16 @@ VectorImageWrapper<TTraits>
         it->second->SetSlicingInterpolationMode(mode);
 }
 
+template<class TTraits>
+void
+VectorImageWrapper<TTraits>
+::SetSliceProjection(int mode, double thickness_mm)
+{
+    Superclass::SetSliceProjection(mode, thickness_mm);
+    for(ScalarRepIterator it = m_ScalarReps.begin(); it != m_ScalarReps.end(); ++it)
+        it->second->SetSliceProjection(mode, thickness_mm);
+}
+
 template <class TTraits>
 void
 VectorImageWrapper<TTraits>

@@ -38,6 +38,7 @@
 #include <ImageCoordinateTransform.h>
 
 #include "RLEImageRegionConstIterator.h"
+#include "SliceProjection.h"
 #include <itkImageToImageFilter.h>
 #include <itkImageSliceConstIteratorWithIndex.h>
 #include <itkImageRegionIteratorWithIndex.h>
@@ -138,6 +139,23 @@ public:
   itkGetMacro(BypassMainInput, bool)
   itkSetMacro(BypassMainInput, bool)
 
+  /**
+   * Thick-slab projection (see SliceProjection.h). In a mode other than
+   * SLICE_PROJECTION_NONE the output is the minimum, maximum or mean over
+   * the slices [SliceIndex - h, SliceIndex + h] of the main input, where h
+   * follows from the slab thickness (mm) and the spacing along the slice axis.
+   * The preview input is not used while projecting.
+   */
+  itkSetMacro(ProjectionMode, int);
+  itkGetMacro(ProjectionMode, int);
+
+  /** Slab thickness in mm for the projection */
+  itkSetMacro(SlabThickness, double);
+  itkGetMacro(SlabThickness, double);
+
+  /** Half-width of the slab in voxels for the current input (0 = single slice) */
+  int GetSlabHalfWidth() const;
+
 protected:
   IRISSlicer();
   virtual ~IRISSlicer() {};
@@ -170,6 +188,9 @@ protected:
 
   template <class TSourceImage> void DoGenerateData(const TSourceImage *source);
 
+  /** Projection over a slab of slices; called by DoGenerateData */
+  template <class TSourceImage> void DoGenerateSlabProjection(const TSourceImage *source, int half);
+
 private:
   IRISSlicer(const Self&); //purposely not implemented
   void operator=(const Self&); //purposely not implemented
@@ -194,7 +215,11 @@ private:
 
   // Whether the main input should always be bypassed
   bool m_BypassMainInput;
-  
+
+  // Thick-slab projection mode (SliceProjectionMode) and slab thickness in mm
+  int m_ProjectionMode;
+  double m_SlabThickness;
+
   // The worker methods in this filter
   // void CopySliceLineForwardPixelForward(InputIteratorType, OutputImageType *);
   // void CopySliceLineForwardPixelBackward(InputIteratorType, OutputImageType *);
@@ -285,6 +310,17 @@ public:
   itkGetMacro(BypassMainInput, bool)
   itkSetMacro(BypassMainInput, bool)
 
+  /**
+   * Thick-slab projection settings. Label images are never projected: these
+   * are accepted so that AdaptiveSlicingPipeline can forward them to any
+   * slicer type, but they have no effect here.
+   */
+  itkSetMacro(ProjectionMode, int);
+  itkGetMacro(ProjectionMode, int);
+  itkSetMacro(SlabThickness, double);
+  itkGetMacro(SlabThickness, double);
+  int GetSlabHalfWidth() const { return 0; }
+
 protected:
 
   IRISSlicer();
@@ -361,6 +397,10 @@ private:
 
   // Whether the main input should always be bypassed
   bool m_BypassMainInput;
+
+  // Projection settings, ignored for label images (see above)
+  int m_ProjectionMode = SLICE_PROJECTION_NONE;
+  double m_SlabThickness = 0.0;
 
 };
 

@@ -372,6 +372,13 @@ GlobalDisplaySettings::GlobalDisplaySettings()
   emap_interp.AddPair(NEAREST,"NearestNeighbor");
   emap_interp.AddPair(LINEAR,"Linear");
 
+  // Thick-slab projection modes as stored in the registry
+  RegistryEnumMap<UISliceProjection> emap_proj;
+  emap_proj.AddPair(PROJECTION_SLICE, "Slice");
+  emap_proj.AddPair(PROJECTION_MINIP, "MinIP");
+  emap_proj.AddPair(PROJECTION_MAXIP, "MaxIP");
+  emap_proj.AddPair(PROJECTION_MEAN, "Mean");
+
   // This is needed to read 2D view layout enums
   RegistryEnumMap<UISliceLayout> emap_layout;
   emap_layout.AddPair(LAYOUT_ASC,"ASC");
@@ -398,6 +405,12 @@ GlobalDisplaySettings::GlobalDisplaySettings()
 
   m_GreyInterpolationModeModel =
       NewSimpleEnumProperty("GreyInterpolationMode", NEAREST, emap_interp);
+
+  m_SliceProjectionModeModel =
+      NewSimpleEnumProperty("SliceProjectionMode", PROJECTION_SLICE, emap_proj);
+
+  m_SlabThicknessModel =
+      NewRangedProperty("SlabThickness", 3.0, 0.1, 50.0, 0.1);
 
   m_SliceLayoutModel =
       NewSimpleEnumProperty("SliceLayout", LAYOUT_ASC, emap_layout);

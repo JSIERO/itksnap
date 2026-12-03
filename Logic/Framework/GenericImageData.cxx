@@ -397,6 +397,9 @@ GenericImageData::CreateAnatomicWrapper(GuidedNativeImageIO *io, ITKTransformTyp
   // Set the interpolation mode
   out_wrapper->SetSlicingInterpolationMode(m_InterpolationMode);
 
+  // Set the thick-slab projection
+  out_wrapper->SetSliceProjection(m_SliceProjectionMode, m_SlabThickness);
+
   // Create an image coordinate geometry object
   return out_wrapper;
 }
@@ -526,6 +529,7 @@ void GenericImageData::AddOverlay(ImageWrapperBase *new_layer)
 {
   // Additional configuration for the wrapper (normally called in CreateAnatomicImageWrapper)
   this->AssignDisplayViewportGeometriesToLayer(new_layer);
+  new_layer->SetSliceProjection(m_SliceProjectionMode, m_SlabThickness);
   this->AddOverlayInternal(new_layer, true);
 }
 
@@ -976,6 +980,18 @@ GenericImageData::SetInterpolationMode(ImageWrapperBase::InterpolationMode inter
     {
       // Set the interpolation mode in the image
       lit.GetLayer()->SetSlicingInterpolationMode(interpMode);
+    }
+}
+
+void
+GenericImageData::SetSliceProjection(int mode, double thickness_mm)
+{
+  m_SliceProjectionMode = mode;
+  m_SlabThickness = thickness_mm;
+  for (LayerIterator lit(this); !lit.IsAtEnd(); ++lit)
+    if (lit.GetLayer() && (lit.GetRole() == MAIN_ROLE || lit.GetRole() == OVERLAY_ROLE))
+    {
+      lit.GetLayer()->SetSliceProjection(mode, thickness_mm);
     }
 }
 

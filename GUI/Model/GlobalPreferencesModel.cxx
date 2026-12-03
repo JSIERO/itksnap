@@ -240,7 +240,8 @@ void GlobalPreferencesModel::ResetTabToDefaults(PreferencesTab tab)
     case TAB_SLICE_VIEWS_DISPLAY:
       m_GlobalDisplaySettings->DeepCopyProperties(
             gds, { "GreyInterpolationMode", "LayerLayout", "FlagDisplayZoomThumbnail",
-                   "ZoomThumbnailSizeInPercent", "ZoomThumbnailMaximumSize" });
+                   "ZoomThumbnailSizeInPercent", "ZoomThumbnailMaximumSize",
+                   "SliceProjectionMode", "SlabThickness" });
       m_DefaultBehaviorSettings->DeepCopyProperties(dbs, { "OverlayColorMapPreset" });
       break;
     case TAB_SLICE_VIEWS_LAYOUT:

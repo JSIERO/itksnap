@@ -25,6 +25,7 @@ protected:
   void DrawRuler(AbstractRenderContext *context);
   void DrawNicknames(AbstractRenderContext *context);
   void DrawOrientationLabels(AbstractRenderContext *context);
+  void DrawSlabProjectionLabel(AbstractRenderContext *context);
   std::list<std::string> GetDisplayText(ImageWrapperBase      *layer,
                                         AbstractRenderContext *context,
                                         int                    max_width);

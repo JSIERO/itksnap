@@ -103,6 +103,15 @@
 #include <QScreen>
 #include <QTextStream>
 #include <QProcess>
+#include <QToolBar>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QLabel>
+#include "SNAPAppearanceSettings.h"
+#include "GenericSliceModel.h"
+#include "SliceProjection.h"
+
+Q_DECLARE_METATYPE(GlobalDisplaySettings::UISliceProjection)
 #ifdef Q_OS_WIN
 #  include <windows.h>
 #endif
@@ -615,6 +624,9 @@ void MainImageWindow::Initialize(GlobalUIModel *model)
         model->GetLabelPickingModel(), LabelPickedEvent(),
         this, SLOT(onModelUpdate(EventBucket)));
 
+  // Toolbar row for the thick-slab projection (MinIP / MaxIP / Mean)
+  this->CreateSlabProjectionToolbar();
+
   // Set up activations - File menu
   activateOnFlag(ui->actionOpenMain, m_Model, UIF_IRIS_MODE);
   activateOnFlag(ui->menuRecent_Images, m_Model, UIF_IRIS_MODE);
@@ -783,6 +795,99 @@ void MainImageWindow::ShowFirstTime()
   this->raise();
 }
 
+void MainImageWindow::CreateSlabProjectionToolbar()
+{
+  GlobalDisplaySettings *gds = m_Model->GetGlobalDisplaySettings();
+
+  // A toolbar row of its own, under the menu bar
+  m_SlabToolbar = new QToolBar(tr("Slab projection"), this);
+  m_SlabToolbar->setObjectName("toolbarSlabProjection");
+  m_SlabToolbar->setMovable(false);
+  m_SlabToolbar->setFloatable(false);
+
+  m_SlabToolbar->addWidget(new QLabel(tr("  Slab projection: "), m_SlabToolbar));
+
+  m_SlabModeCombo = new QComboBox(m_SlabToolbar);
+  m_SlabModeCombo->setObjectName("inSlabProjectionMode");
+  m_SlabModeCombo->setToolTip(
+        tr("Show each 2D view as a projection over a slab centred on the cursor slice.\n"
+           "MinIP: minimum intensity (dark veins in T2*-weighted images win).\n"
+           "MaxIP: maximum intensity. Mean: average over the slab.\n"
+           "Segmentation layers always show a single slice."));
+  m_SlabModeCombo->addItem(tr("Slice"), QVariant::fromValue(GlobalDisplaySettings::PROJECTION_SLICE));
+  m_SlabModeCombo->addItem(tr("MinIP"), QVariant::fromValue(GlobalDisplaySettings::PROJECTION_MINIP));
+  m_SlabModeCombo->addItem(tr("MaxIP"), QVariant::fromValue(GlobalDisplaySettings::PROJECTION_MAXIP));
+  m_SlabModeCombo->addItem(tr("Mean"), QVariant::fromValue(GlobalDisplaySettings::PROJECTION_MEAN));
+  m_SlabToolbar->addWidget(m_SlabModeCombo);
+
+  m_SlabToolbar->addWidget(new QLabel(tr("  Thickness: "), m_SlabToolbar));
+
+  m_SlabThicknessSpin = new QDoubleSpinBox(m_SlabToolbar);
+  m_SlabThicknessSpin->setObjectName("inSlabThickness");
+  m_SlabThicknessSpin->setSuffix(tr(" mm"));
+  m_SlabThicknessSpin->setDecimals(1);
+  m_SlabThicknessSpin->setKeyboardTracking(false);
+  m_SlabThicknessSpin->setToolTip(
+        tr("Slab thickness. The number of slices is thickness / voxel size,\n"
+           "rounded to an odd number, centred on the cursor slice."));
+  m_SlabToolbar->addWidget(m_SlabThicknessSpin);
+
+  m_SlabInfoLabel = new QLabel(m_SlabToolbar);
+  m_SlabInfoLabel->setObjectName("outSlabSlices");
+  m_SlabToolbar->addWidget(m_SlabInfoLabel);
+
+  this->addToolBar(Qt::TopToolBarArea, m_SlabToolbar);
+
+  // Couple the widgets to the global display settings, which are saved with
+  // the user preferences and applied to the image layers by GlobalUIModel
+  makeCoupling(m_SlabModeCombo, gds->GetSliceProjectionModeModel());
+  makeCoupling(m_SlabThicknessSpin, gds->GetSlabThicknessModel());
+
+  // Only useful once an image is loaded
+  activateOnFlag(m_SlabToolbar, m_Model, UIF_BASEIMG_LOADED);
+
+  // Update the slice counts when the settings change
+  LatentITKEventNotifier::connect(
+        gds, ChildPropertyChangedEvent(), this, SLOT(onModelUpdate(EventBucket)));
+
+  this->UpdateSlabProjectionToolbar();
+}
+
+void MainImageWindow::UpdateSlabProjectionToolbar()
+{
+  if(!m_SlabToolbar)
+    return;
+
+  GlobalDisplaySettings *gds = m_Model->GetGlobalDisplaySettings();
+  int mode = (int) gds->GetSliceProjectionMode();
+  double mm = gds->GetSlabThickness();
+
+  // The thickness only matters when projecting
+  m_SlabThicknessSpin->setEnabled(mode != GlobalDisplaySettings::PROJECTION_SLICE);
+
+  // Number of slices in the slab for each of the three views, from the
+  // spacing of the main image along each view's slicing axis
+  QString info;
+  IRISApplication *driver = m_Model->GetDriver();
+  if(mode != GlobalDisplaySettings::PROJECTION_SLICE && driver->IsMainImageLoaded())
+    {
+    ImageWrapperBase *main = driver->GetCurrentImageData()->GetMain();
+    QStringList counts;
+    for(unsigned int i = 0; i < 3; i++)
+      {
+      size_t axis = m_Model->GetSliceModel(i)->GetSliceDirectionInImageSpace();
+      if(axis > 2)
+        continue;
+      double spacing = main->GetImageBase()->GetSpacing()[axis];
+      int half = SliceProjectionSlabHalfWidth(mode, mm, spacing);
+      counts << QString::number(2 * half + 1);
+      }
+    if(counts.size())
+      info = tr("  slices per view: %1").arg(counts.join(" / "));
+    }
+  m_SlabInfoLabel->setText(info);
+}
+
 // Slot for model updates
 void MainImageWindow::onModelUpdate(const EventBucket &b)
 {
@@ -806,6 +911,12 @@ void MainImageWindow::onModelUpdate(const EventBucket &b)
   bool replay_4d_interval_changed = b.HasEvent(ValueChangedEvent(),  m_Model->GetGlobalState()->Get4DReplayIntervalModel());
   bool ipc_uri_drop = b.HasEvent(IPCDropEvent(), m_Model->GetSynchronizationModel());
   bool label_picked = b.HasEvent(LabelPickedEvent(), m_Model->GetLabelPickingModel());
+  bool display_settings_changed =
+      b.HasEvent(ChildPropertyChangedEvent(), m_Model->GetGlobalDisplaySettings());
+
+  // Slice counts in the slab projection toolbar depend on the main image
+  if(display_settings_changed || main_changed || layers_changed)
+    this->UpdateSlabProjectionToolbar();
 
   if(main_changed)
     {

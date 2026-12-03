@@ -186,6 +186,8 @@ public:
 
   virtual void SetSlicingInterpolationMode(InterpolationMode mode) override;
 
+  virtual void SetSliceProjection(int mode, double thickness_mm) override;
+
 protected:
 
   /**

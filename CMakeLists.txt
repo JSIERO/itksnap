@@ -507,6 +507,7 @@ SET(LOGIC_HEADERS
   Logic/Slicing/NonOrthogonalSlicerWorkerTraits.h
   Logic/Slicing/NonOrthogonalSlicerWorkerTraits.txx
   Logic/Slicing/RGBALookupTableIntensityMappingFilter.h
+  Logic/Slicing/SliceProjection.h
   Logic/WorkspaceAPI/CSVParser.h
   Logic/WorkspaceAPI/FormattedTable.h
   Logic/WorkspaceAPI/RESTClient.h
@@ -1441,6 +1442,11 @@ TARGET_INCLUDE_DIRECTORIES(SlicingPerformanceTest PUBLIC ${SNAP_INCLUDE_DIRS})
 ADD_EXECUTABLE(testRLE Testing/Logic/testRLE.cxx)
 TARGET_LINK_LIBRARIES(testRLE ${ITK_LIBRARIES})
 TARGET_INCLUDE_DIRECTORIES(testRLE PUBLIC ${SNAP_INCLUDE_DIRS})
+
+ADD_EXECUTABLE(TestSlabProjection Testing/Logic/TestSlabProjection.cxx)
+TARGET_LINK_LIBRARIES(TestSlabProjection ${ITK_LIBRARIES})
+TARGET_INCLUDE_DIRECTORIES(TestSlabProjection PUBLIC ${SNAP_INCLUDE_DIRS})
+add_test(NAME TestSlabProjection COMMAND TestSlabProjection)
 
 ADD_EXECUTABLE(testTDigest Testing/Logic/TestTDigest.cxx)
 TARGET_LINK_LIBRARIES(testTDigest ${ITK_LIBRARIES})

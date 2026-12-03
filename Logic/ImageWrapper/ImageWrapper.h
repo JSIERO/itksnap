@@ -367,6 +367,12 @@ public:
   virtual void SetSlicingInterpolationMode(InterpolationMode mode) override;
 
   /**
+   * Set the thick-slab projection (SliceProjectionMode, thickness in mm) in
+   * all slicers of this wrapper
+   */
+  virtual void SetSliceProjection(int mode, double thickness_mm) override;
+
+  /**
    * Sample image intensity at a 4D position in the reference space. If the reference
    * space does not match the native space, the intensity will be interpolated based
    * on the current affine transform applied to the image.

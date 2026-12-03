@@ -396,6 +396,10 @@ protected:
   // The display settings last applied, and whether they are being replaced
   std::string m_AppliedDisplayRAI[3];
   int m_AppliedInterpolationMode = -1;
+
+  // The thick-slab projection last applied to the image layers
+  int m_AppliedSliceProjectionMode = -1;
+  double m_AppliedSlabThickness = -1.0;
   bool m_CopyingGlobalDisplaySettings = false;
 
   // Apply a change to the default behaviors that affects loaded layers

@@ -442,6 +442,12 @@ public:
   /** Update the interpolation mode for all non-segmentation wrappers */
   void SetInterpolationMode(ImageWrapperBase::InterpolationMode interpMode);
 
+  /**
+   * Update the thick-slab projection (SliceProjectionMode, see
+   * SliceProjection.h; thickness in mm) for the main image and overlays
+   */
+  void SetSliceProjection(int mode, double thickness_mm);
+
   /** Get the current display-anatomy mapping */
   irisGetMacro(DisplayGeometry, const IRISDisplayGeometry &)
 

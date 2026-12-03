@@ -289,6 +289,16 @@ IRISApplication::SetInterpolationMode(ImageWrapperBase::InterpolationMode interp
 }
 
 void
+IRISApplication::SetSliceProjection(int mode, double thickness_mm)
+{
+  // Same pattern as SetInterpolationMode: both image data objects keep the
+  // setting, so it survives switching between IRIS and SNAP modes
+  m_IRISImageData->SetSliceProjection(mode, thickness_mm);
+  m_SNAPImageData->SetSliceProjection(mode, thickness_mm);
+  InvokeEvent(WrapperDisplayMappingChangeEvent());
+}
+
+void
 IRISApplication ::UpdateSNAPSpeedImage(SpeedImageType *newSpeedImage, SnakeType snakeMode)
 {
   // This has to happen in SNAP mode

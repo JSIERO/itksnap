@@ -61,6 +61,10 @@ class DistributedSegmentationDialog;
 class ProgressReportWidget;
 
 class QTimer;
+class QToolBar;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
 
 class SplashPanel;
 
@@ -441,6 +445,14 @@ private:
 
   // Say what was picked by clicking on a label in a slice view
   void ShowLabelPickedMessage();
+
+  // Thick-slab projection toolbar (Slice / MinIP / MaxIP / Mean + mm)
+  void CreateSlabProjectionToolbar();
+  void UpdateSlabProjectionToolbar();
+  QToolBar *m_SlabToolbar = nullptr;
+  QComboBox *m_SlabModeCombo = nullptr;
+  QDoubleSpinBox *m_SlabThicknessSpin = nullptr;
+  QLabel *m_SlabInfoLabel = nullptr;
 
   // For convenience, an array of the four panels (3 slice/1 3D)
   QWidget *m_ViewPanels[4];

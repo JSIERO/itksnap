@@ -1779,6 +1779,15 @@ ImageWrapper<TTraits>
 }
 
 template<class TTraits>
+void
+ImageWrapper<TTraits>
+::SetSliceProjection(int mode, double thickness_mm)
+{
+  for(auto slicer : m_Slicers)
+    slicer->SetSliceProjection(mode, thickness_mm);
+}
+
+template<class TTraits>
 typename ImageWrapper<TTraits>::InterpolationMode
 ImageWrapper<TTraits>
 ::GetSlicingInterpolationMode() const

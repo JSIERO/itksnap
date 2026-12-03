@@ -85,6 +85,15 @@
 
 #include <SNAPUIFlag.h>
 #include <SNAPUIFlag.txx>
+#include "SliceProjection.h"
+
+// GlobalDisplaySettings::UISliceProjection is passed to the logic layer as a
+// SliceProjectionMode, so the two enums must agree
+static_assert((int) GlobalDisplaySettings::PROJECTION_SLICE == SLICE_PROJECTION_NONE &&
+              (int) GlobalDisplaySettings::PROJECTION_MINIP == SLICE_PROJECTION_MIN &&
+              (int) GlobalDisplaySettings::PROJECTION_MAXIP == SLICE_PROJECTION_MAX &&
+              (int) GlobalDisplaySettings::PROJECTION_MEAN == SLICE_PROJECTION_MEAN,
+              "UISliceProjection must match SliceProjectionMode");
 
 // Enable this model to be used with the flag engine
 template class SNAPUIFlag<GlobalUIModel, UIState>;
@@ -574,6 +583,12 @@ void GlobalUIModel::ApplyGlobalDisplaySettings(bool force)
                                      ? ImageWrapperBase::LINEAR
                                      : ImageWrapperBase::NEAREST);
 
+  // Update the thick-slab projection (MinIP / MaxIP / Mean) in all wrappers
+  int proj = (int) m_GlobalDisplaySettings->GetSliceProjectionMode();
+  double slab = m_GlobalDisplaySettings->GetSlabThickness();
+  if(force || proj != m_AppliedSliceProjectionMode || slab != m_AppliedSlabThickness)
+    m_Driver->SetSliceProjection(proj, slab);
+
   // React to the change in RAI codes
   if(raiChanged)
     {
@@ -595,6 +610,8 @@ void GlobalUIModel::ApplyGlobalDisplaySettings(bool force)
   for(int i = 0; i < 3; i++)
     m_AppliedDisplayRAI[i] = raiNew[i];
   m_AppliedInterpolationMode = interp;
+  m_AppliedSliceProjectionMode = proj;
+  m_AppliedSlabThickness = slab;
 }
 
 void GlobalUIModel::OnHideFileExtensionsChange()

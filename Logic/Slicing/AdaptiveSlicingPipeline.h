@@ -157,6 +157,15 @@ public:
   void SetUseNearestNeighbor(bool flag);
   bool GetUseNearestNeighbor() const;
 
+  /**
+   * Thick-slab projection (SliceProjectionMode) and slab thickness in mm.
+   * Only applies to orthogonal slicing; oblique slicing always shows a single
+   * slice. Calls Modified() when a value changes, so the slice is regenerated.
+   */
+  void SetSliceProjection(int mode, double thickness_mm);
+  itkGetMacro(ProjectionMode, int)
+  itkGetMacro(SlabThickness, double)
+
   /** Access the internal orthogonal slicer */
   itkGetMacro(OrthogonalSlicer, OrthogonalSlicerType *)
 
@@ -200,6 +209,10 @@ protected:
   itk::SmartPointer<MaskImageType> m_FullMask;
 
   IndexType m_SliceIndex;
+
+  // Thick-slab projection settings, forwarded to the orthogonal slicer
+  int m_ProjectionMode = SLICE_PROJECTION_NONE;
+  double m_SlabThickness = 3.0;
 
   void MapInputsToSlicers();
 };

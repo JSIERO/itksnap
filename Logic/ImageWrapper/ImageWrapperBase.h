@@ -474,6 +474,13 @@ public:
   virtual void SetSlicingInterpolationMode(InterpolationMode mode) = 0;
 
   /**
+   * Set the thick-slab projection shown in the orthogonal 2D slices:
+   * mode is a SliceProjectionMode (see SliceProjection.h), thickness is the
+   * slab thickness in mm. Has no effect on label images or oblique slicing.
+   */
+  virtual void SetSliceProjection(int mode, double thickness_mm) = 0;
+
+  /**
    * This method returns a vector of values for the voxel under the cursor.
    * This is the natural value or set of values that should be displayed to
    * the user. The value depends on the current display mode. For scalar

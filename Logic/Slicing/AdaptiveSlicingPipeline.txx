@@ -105,6 +105,20 @@ AdaptiveSlicingPipeline<TInputImage, TOutputImage, TPreviewImage>::SetUseNearest
 
 template <typename TInputImage, typename TOutputImage, typename TPreviewImage>
 void
+AdaptiveSlicingPipeline<TInputImage, TOutputImage, TPreviewImage>::SetSliceProjection(int mode, double thickness_mm)
+{
+  // The inner slicers are not inputs of this filter, so this filter must be
+  // marked as modified itself for the slice to be regenerated
+  if (mode != m_ProjectionMode || thickness_mm != m_SlabThickness)
+  {
+    m_ProjectionMode = mode;
+    m_SlabThickness = thickness_mm;
+    this->Modified();
+  }
+}
+
+template <typename TInputImage, typename TOutputImage, typename TPreviewImage>
+void
 AdaptiveSlicingPipeline<TInputImage, TOutputImage, TPreviewImage>::MapInputsToSlicers()
 {
   if (m_UseOrthogonalSlicing)
@@ -129,6 +143,10 @@ AdaptiveSlicingPipeline<TInputImage, TOutputImage, TPreviewImage>::MapInputsToSl
 
     // Set the slice index
     m_OrthogonalSlicer->SetSliceIndex(m_SliceIndex[m_OrthogonalSlicer->GetSliceDirectionImageAxis()]);
+
+    // Thick-slab projection
+    m_OrthogonalSlicer->SetProjectionMode(m_ProjectionMode);
+    m_OrthogonalSlicer->SetSlabThickness(m_SlabThickness);
   }
   else
   {

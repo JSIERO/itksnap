@@ -392,6 +392,14 @@ public:
   virtual void SetInterpolationMode(ImageWrapperBase::InterpolationMode interpMode);
 
   /**
+   * Update the thick-slab projection (SliceProjectionMode, thickness in mm)
+   * for the main image and the overlays. Labels and the SNAP-mode speed and
+   * level-set images always show a single slice. Layers added later get the
+   * current setting.
+   */
+  virtual void SetSliceProjection(int mode, double thickness_mm);
+
+  /**
    * Get a pointer to the display viewport geometry object corresponding
    * to viewports 0, 1 or 2. Viewport geometry is represented by an ImageBase
    * object. When the display viewport changes, this should be updated so
@@ -451,6 +459,10 @@ protected:
 
   // The current interpolation mode
   ImageWrapperBase::InterpolationMode m_InterpolationMode;
+
+  // The current thick-slab projection (SliceProjectionMode) and slab thickness (mm)
+  int m_SliceProjectionMode = 0;
+  double m_SlabThickness = 3.0;
 
   // The complete specification of each display viewport as a 3D image in the same anatomical
   // space as the 3D images. This specification is used to sample images onto the viewport.
