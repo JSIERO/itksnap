@@ -70,6 +70,8 @@
 #include "QtCursorOverride.h"
 #include "QtWarningDialog.h"
 #include <QtWidgetCoupling.h>
+#include <QtComboBoxCoupling.h>
+#include <QtDoubleSpinBoxCoupling.h>
 #include <QtWidgetActivator.h>
 #include <QtActionGroupCoupling.h>
 
